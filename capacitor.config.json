@@ -1,0 +1,15 @@
+{
+  "appId": "com.example.obd2dash",
+  "appName": "OBD2 Dash",
+  "webDir": "dist",
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": {
+        "scanning": "Scanning for OBD2 adapter...",
+        "cancel": "Cancel",
+        "availableDevices": "Available devices",
+        "noDeviceFound": "No OBD2 adapter found"
+      }
+    }
+  }
+}

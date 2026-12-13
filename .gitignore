@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+
+# Native projects (android/, ios/) are intentionally NOT ignored here.
+# Capacitor convention is to commit them, since that's where native
+# permissions, icons, and signing config live. They don't exist yet —
+# `npx cap add android` / `npx cap add ios` will create them.

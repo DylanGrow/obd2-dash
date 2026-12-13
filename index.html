@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OBD2 Dash</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header>
+  <h1>OBD2 Dash</h1>
+  <span id="status">Not connected</span>
+</header>
+<main>
+  <div class="row">
+    <button id="connectBtn" class="primary">Connect to adapter</button>
+    <button id="pollBtn" disabled>Start live data</button>
+    <button id="dtcBtn" disabled>Read trouble codes</button>
+    <button id="clearBtn" disabled>Clear codes</button>
+  </div>
+
+  <div class="gauges">
+    <div class="gauge"><div class="val" id="rpm">–</div><div class="unit">RPM</div><div class="label">Engine speed</div></div>
+    <div class="gauge"><div class="val" id="speed">–</div><div class="unit">km/h</div><div class="label">Vehicle speed</div></div>
+    <div class="gauge"><div class="val" id="temp">–</div><div class="unit">°C</div><div class="label">Coolant temp</div></div>
+  </div>
+
+  <section>
+    <h2>Trouble codes</h2>
+    <div id="dtc-list" class="hint">Connect and tap "Read trouble codes."</div>
+  </section>
+
+  <section>
+    <h2>Connection log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
