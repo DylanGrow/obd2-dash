@@ -1,151 +1,52 @@
 import { BleClient } from '@capacitor-community/bluetooth-le';
 
-// Common UART-style BLE service/characteristic UUIDs used by cheap ELM327 clones.
-// If your adapter uses a different one, add it here once you find it in the log below.
 const UART_UUIDS = [
   { service: '0000ffe0-0000-1000-8000-00805f9b34fb', tx: '0000ffe1-0000-1000-8000-00805f9b34fb', rx: '0000ffe1-0000-1000-8000-00805f9b34fb' },
-  { service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', tx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e', rx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e' },
+  { service: '6e400001-b5a3-f393-e0a9-e50e24dcca9e', tx: '6e400002-b5a3-f393-e0a9-e50e24dcca9e', rx: '6e400003-b5a3-f393-e0a9-e50e24dcca9e' }
 ];
-
-let deviceId = null;
-let activeUUIDs = null;
-let rxBuf = '';
-let pollTimer = null;
-let lastCmd = '';
-
-const $ = (id) => document.getElementById(id);
-const statusEl = $('status');
-const logEl = $('log');
-
-function log(msg, cls) {
-  const d = document.createElement('div');
-  if (cls) d.className = cls;
-  d.textContent = msg;
-  logEl.appendChild(d);
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function textToDataView(str) {
-  const bytes = new TextEncoder().encode(str);
-  return new DataView(bytes.buffer);
-}
-
-function dataViewToText(view) {
-  return new TextDecoder().decode(view.buffer);
-}
-
-async function sendCmd(cmd) {
-  lastCmd = cmd;
-  log(cmd, 'tx');
-  await BleClient.write(deviceId, activeUUIDs.service, activeUUIDs.tx, textToDataView(cmd + '\r'));
-}
-
-function sendAndWait(cmd, timeout = 1000) {
-  return new Promise((resolve) => {
-    sendCmd(cmd);
-    setTimeout(resolve, timeout);
-  });
-}
-
-function onNotify(value) {
-  const chunk = dataViewToText(value);
-  rxBuf += chunk;
-  if (rxBuf.includes('>')) {
-    const resp = rxBuf.replace(/>/g, '').trim();
-    rxBuf = '';
-    log(resp, 'rx');
-    handleResponse(lastCmd, resp);
-  }
-}
-
-function handleResponse(cmd, resp) {
-  const hex = resp.replace(/\s/g, '').toUpperCase();
-  if (cmd === '010C' && hex.startsWith('410C')) {
-    const a = parseInt(hex.substr(4, 2), 16), b = parseInt(hex.substr(6, 2), 16);
-    $('rpm').textContent = Math.round(((a * 256) + b) / 4);
-  } else if (cmd === '010D' && hex.startsWith('410D')) {
-    $('speed').textContent = parseInt(hex.substr(4, 2), 16);
-  } else if (cmd === '0105' && hex.startsWith('4105')) {
-    $('temp').textContent = parseInt(hex.substr(4, 2), 16) - 40;
-  } else if (cmd === '03') {
-    renderDTCs(hex);
-  }
-}
-
-function renderDTCs(hex) {
-  const list = $('dtc-list');
-  const body = hex.replace(/^43/, '');
-  const codes = [];
-  for (let i = 0; i < body.length - 3; i += 4) {
-    const word = body.substr(i, 4);
-    if (word === '0000') continue;
-    const first = parseInt(word[0], 16);
-    const type = ['P', 'C', 'B', 'U'][(first >> 2) & 3];
-    codes.push(type + (first & 3) + word.substr(1));
-  }
-  list.innerHTML = codes.length
-    ? codes.map((c) => `<div><span class="code">${c}</span>stored fault code</div>`).join('')
-    : 'No stored codes reported.';
-}
-
-async function connect() {
-  try {
-    await BleClient.initialize();
-    const device = await BleClient.requestDevice({
-      optionalServices: UART_UUIDS.map((u) => u.service),
-    });
-    deviceId = device.deviceId;
-    log('Selected: ' + (device.name || deviceId));
-
-    await BleClient.connect(deviceId, () => {
-      statusEl.textContent = 'Disconnected';
-      statusEl.className = '';
-    });
-
-    for (const uuidSet of UART_UUIDS) {
-      try {
-        await BleClient.startNotifications(deviceId, uuidSet.service, uuidSet.rx, onNotify);
-        activeUUIDs = uuidSet;
-        break;
-      } catch (e) { /* try next known UUID set */ }
-    }
-    if (!activeUUIDs) {
-      log('No known UART service found. This adapter may expose a different service UUID, or be Classic Bluetooth (which this plugin cannot reach).', 'err');
-      return;
-    }
-
-    statusEl.textContent = 'Connected — initializing';
-    statusEl.className = 'on';
-    for (const c of ['ATZ', 'ATE0', 'ATL0', 'ATSP0']) await sendAndWait(c, 1000);
-    statusEl.textContent = 'Connected: ' + (device.name || deviceId);
-
-    $('pollBtn').disabled = false;
-    $('dtcBtn').disabled = false;
-    $('clearBtn').disabled = false;
-  } catch (err) {
-    log('Error: ' + err.message, 'err');
-    statusEl.textContent = 'Not connected';
-  }
-}
-
-$('connectBtn').addEventListener('click', connect);
-
-$('pollBtn').addEventListener('click', () => {
-  const btn = $('pollBtn');
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-    btn.textContent = 'Start live data';
-    return;
-  }
-  btn.textContent = 'Stop live data';
-  const pids = ['010C', '010D', '0105'];
-  let i = 0;
-  pollTimer = setInterval(() => { sendCmd(pids[i % pids.length]); i++; }, 600);
-});
-
-$('dtcBtn').addEventListener('click', () => sendCmd('03'));
-$('clearBtn').addEventListener('click', () => {
-  sendCmd('04');
-  $('dtc-list').textContent = 'Codes cleared.';
-});
+const PID_DEFS = {
+  '04':['Engine load','%','load'], '05':['Coolant temperature','°C','temp'], '06':['Short-term fuel trim B1','%','trim'], '07':['Long-term fuel trim B1','%','trim'], '08':['Short-term fuel trim B2','%','trim'], '09':['Long-term fuel trim B2','%','trim'], '0A':['Fuel pressure','kPa','pressure'], '0B':['Intake manifold pressure','kPa','pressure'], '0C':['Engine speed','RPM','rpm'], '0D':['Vehicle speed','km/h','speed'], '0E':['Timing advance','°','timing'], '0F':['Intake air temperature','°C','temp'], '10':['MAF air flow','g/s','flow'], '11':['Throttle position','%','throttle'], '14':['O₂ sensor 1 voltage','V','voltage'], '15':['O₂ sensor 2 voltage','V','voltage'], '1F':['Run time since start','s','time'], '21':['Distance with MIL on','km','distance'], '2F':['Fuel tank level','%','percent'], '31':['Distance since codes cleared','km','distance'], '33':['Barometric pressure','kPa','pressure'], '42':['Control module voltage','V','voltage'], '43':['Absolute load','%','percent'], '44':['Commanded equivalence ratio','λ','ratio'], '45':['Relative throttle position','%','percent'], '46':['Ambient air temperature','°C','temp'], '47':['Absolute throttle position B','%','percent'], '49':['Accelerator pedal position D','%','percent'], '4A':['Accelerator pedal position E','%','percent'], '4C':['Commanded throttle actuator','%','percent'], '5C':['Engine oil temperature','°C','temp'], '5E':['Engine fuel rate','L/h','flow']
+};
+const MONITORS = ['Misfire','Fuel system','Comprehensive components','Catalyst','Heated catalyst','Evaporative system','Secondary air','A/C refrigerant','Oxygen sensor','Oxygen sensor heater','EGR system'];
+const $ = id => document.getElementById(id);
+const state = { connected:false, deviceId:null, deviceName:'', uuid:null, rx:'', pending:null, stream:false, streamTimer:null, scanBusy:false, supported:[], values:{}, dtcs:{confirmed:[],pending:[],permanent:[]}, readiness:null, vin:'', calibration:'', ecu:'', protocol:'', session:null, history:[], unit:'metric', activeCodeType:'confirmed', logCount:0 };
+const STORAGE_KEY = 'obd2dash.history.v1';
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
+function log(message,type){const el=$('log');const line=document.createElement('div');line.className='log-line '+(type||'');line.textContent=new Date().toLocaleTimeString()+'  '+message;el.appendChild(line);el.scrollTop=el.scrollHeight;state.logCount++;if(state.logCount>400){el.removeChild(el.firstChild);state.logCount--}}
+function setConnected(on,label){state.connected=on;$('connection-label').textContent=on?'CONNECTED':'NOT CONNECTED';$('connection-pill').classList.toggle('connected',on);$('connection-pill').querySelector('.pulse-dot').classList.toggle('on',on);$('side-dot').classList.toggle('on',on);$('side-connection').textContent=on?'ADAPTER CONNECTED':'ADAPTER OFFLINE';$('side-adapter-name').textContent=on?(label||state.deviceName||'OBD-II adapter'):'No adapter connected';$('connect-btn').textContent=on?'Disconnect adapter':'Connect adapter ↗';$('side-connect').textContent=on?'Disconnect adapter':'Connect adapter ↗';['scan-btn','refresh-dtc','clear-codes','live-toggle','identify-btn'].forEach(id=>$(id).disabled=!on);if(!on){stopStream();$('live-indicator').classList.remove('active')}}
+function hexBytes(text){return (text.match(/[0-9A-Fa-f]{2}/g)||[]).map(x=>parseInt(x,16))}
+function cleanHex(text){return text.toUpperCase().replace(/SEARCHING\.\.\.|NO DATA|STOPPED|BUS INIT:.*|[\s>]/g,'').replace(/[^0-9A-F]/g,'')}
+function onNotify(value){const chunk=new TextDecoder().decode(value.buffer);state.rx+=chunk;if(state.rx.includes('>')){const response=state.rx.replace(/>/g,'').trim();state.rx='';log(response,'rx');if(state.pending){const p=state.pending;state.pending=null;p(response)}}}
+async function rawWrite(command){if(!state.connected||!state.uuid)throw new Error('Adapter is not connected');const bytes=new TextEncoder().encode(command+'\r');await BleClient.write(state.deviceId,state.uuid.service,state.uuid.tx,new DataView(bytes.buffer))}
+async function command(command,timeout=1500){if(!state.connected)throw new Error('Adapter is not connected');if(state.pending)throw new Error('Adapter command already in progress');log(command,'tx');return new Promise(async(resolve,reject)=>{let finished=false;const timer=setTimeout(()=>{if(!finished){finished=true;state.pending=null;resolve('')}},timeout);state.pending=response=>{if(finished)return;finished=true;clearTimeout(timer);resolve(response)};try{await rawWrite(command)}catch(error){clearTimeout(timer);state.pending=null;reject(error)}})}
+async function initAdapter(){for(const cmd of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0']){const response=await command(cmd,1800);if(response)log(cmd+' initialized','rx');await wait(120)}}
+function decodePID(pid,bytes){const a=bytes[0]||0,b=bytes[1]||0,c=bytes[2]||0,d=bytes[3]||0;switch(pid){case '04':case '11':case '2F':case '43':case '45':case '47':case '49':case '4A':case '4C':return +(a*100/255).toFixed(1);case '05':case '0F':case '46':case '5C':return a-40;case '06':case '07':case '08':case '09':return +((a-128)*100/128).toFixed(1);case '0A':return a*3;case '0B':case '33':return a;case '0C':return Math.round((a*256+b)/4);case '0D':return a;case '0E':return +(a/2-64).toFixed(1);case '10':return +((a*256+b)/100).toFixed(2);case '14':case '15':return +(a/200).toFixed(3);case '1F':return a*256+b;case '21':case '31':return a*256+b;case '42':return +((a*256+b)/1000).toFixed(2);case '44':return +((a*256+b)/32768).toFixed(3);case '5E':return +((a*256+b)/20).toFixed(2);default:if(pid==='1C')return a;return bytes.length?bytes.map(x=>x.toString(16).padStart(2,'0')).join(' '):null}}
+async function readPID(pid){const response=await command('01'+pid,1100);const hex=cleanHex(response);const prefix='41'+pid;if(!hex.includes(prefix))return null;const index=hex.indexOf(prefix)+prefix.length;const bytes=hexBytes(hex.slice(index));if(!bytes.length)return null;return decodePID(pid,bytes)}
+async function discoverPIDs(){const supported=[];for(const base of [0x00,0x20,0x40,0x60,0x80,0xA0]){const pid=base.toString(16).padStart(2,'0').toUpperCase();const response=await command('01'+pid,1400);const hex=cleanHex(response);const prefix='41'+pid;const idx=hex.indexOf(prefix);if(idx<0)break;const bytes=hexBytes(hex.slice(idx+prefix.length));if(bytes.length<4)break;for(let bit=0;bit<32;bit++){if(bytes[Math.floor(bit/8)]&(1<<(7-(bit%8)))){const value=base+bit+1;if(PID_DEFS[value.toString(16).padStart(2,'0').toUpperCase()])supported.push(value.toString(16).padStart(2,'0').toUpperCase())}}if(!(bytes[3]&1))break}state.supported=Array.from(new Set(supported));$('hero-pid-count').textContent=state.supported.length||'—';log('Detected '+state.supported.length+' recognized standard PIDs');renderPIDCards()}
+function updateMetric(pid,value){if(value===null||value===undefined||Number.isNaN(value))return;state.values[pid]=value;const def=PID_DEFS[pid];if(!def)return;const [name,unit]=def;const text=Number.isInteger(value)?String(value):value.toFixed(1);const map={'0C':'rpm-value','0D':'speed-value','05':'temp-value','04':'load-value','11':'throttle-value','42':'voltage-value','0F':'intake-value'};if(map[pid])$(map[pid]).textContent=text;if(pid==='0C')$('rpm-arc').setAttribute('stroke-dasharray',Math.min(100,value/7000*100)+' 100');if(pid==='0D')$('speed-bar').style.width=Math.min(100,value/255*100)+'%';if(pid==='05')$('temp-marker').style.left=Math.max(0,Math.min(100,(value+20)/160*100))+'%';if(pid==='04')$('load-bar').style.width=value+'%';if(pid==='11')$('throttle-bar').style.width=value+'%';if(pid==='42')$('voltage-status').textContent=value>=11.8&&value<=15?'NORMAL':'CHECK';if(pid==='0F')$('intake-status').textContent='LIVE';$('last-updated').textContent='UPDATED '+new Date().toLocaleTimeString();$('live-indicator').classList.add('active');$('live-indicator').style.background='var(--green)';if(state.session){state.session.samples++;state.session.last=Date.now();state.session.latest={...state.values}}}
+function formatValue(pid,value){if(value===undefined||value===null)return '—';if(pid==='0D'&&state.unit==='imperial')return (value*0.621371).toFixed(0);if(['05','0F','46','5C'].includes(pid)&&state.unit==='imperial')return (value*9/5+32).toFixed(0);return Number.isInteger(value)?String(value):value.toFixed(1)}
+function renderPIDCards(){const grid=$('pid-grid');grid.replaceChildren();const pids=state.supported.filter(pid=>PID_DEFS[pid]);if(!pids.length){const empty=document.createElement('div');empty.className='empty-large';empty.textContent='No recognized standard PIDs reported by this ECU.';grid.appendChild(empty);return}pids.forEach(pid=>{const def=PID_DEFS[pid];const card=document.createElement('article');card.className='pid-card';card.dataset.pid=pid;const label=document.createElement('span');label.textContent=def[0].toUpperCase();const line=document.createElement('div');const val=document.createElement('strong');val.id='pid-'+pid;val.textContent=formatValue(pid,state.values[pid]);const unit=document.createElement('small');unit.textContent=pid==='0D'&&state.unit==='imperial'?'mph':(['05','0F','46','5C'].includes(pid)&&state.unit==='imperial'?'°F':def[1]);line.append(val,unit);const note=document.createElement('p');note.textContent='PID 01'+pid+' · Standard SAE J1979';card.append(label,line,note);grid.appendChild(card)})}
+async function streamLoop(){if(!state.stream||!state.connected)return;const pids=state.supported.filter(pid=>PID_DEFS[pid]);if(!pids.length){stopStream();toast('No supported live PIDs found');return}for(const pid of pids){if(!state.stream||!state.connected)break;try{const value=await readPID(pid);if(value!==null){updateMetric(pid,value);const el=$('pid-'+pid);if(el)el.textContent=formatValue(pid,value);$('stream-count').textContent=String(Object.keys(state.values).length)}}catch(error){log('PID '+pid+': '+error.message,'err')}await wait(90)}if(state.stream)setTimeout(streamLoop,80)}
+function stopStream(){state.stream=false;if(state.streamTimer)clearTimeout(state.streamTimer);state.streamTimer=null;$('live-toggle').textContent='START STREAM';$('stream-state').textContent='STREAM STOPPED';$('stream-indicator').classList.remove('active');$('stream-meta').textContent=state.connected?'Adapter connected · stream paused':'Connect an adapter to discover supported PIDs'}
+function startStream(){if(!state.connected||!state.supported.length)return;state.stream=true;$('live-toggle').textContent='STOP STREAM';$('stream-state').textContent='LIVE TELEMETRY ACTIVE';$('stream-indicator').classList.add('active');$('stream-meta').textContent=state.supported.length+' recognized PIDs · polling sequentially';if(!state.session)startSession();streamLoop()}
+function decodeDTCs(response,mode){const hex=cleanHex(response);const prefix=mode==='confirmed'?'43':mode==='pending'?'47':'4A';const idx=hex.indexOf(prefix);if(idx<0)return[];const bytes=hexBytes(hex.slice(idx+2));const out=[];for(let i=0;i+1<bytes.length;i+=2){const a=bytes[i],b=bytes[i+1];if(a===0&&b===0)continue;const type=['P','C','B','U'][(a>>6)&3];const code=type+((a>>4)&3).toString()+((a&15)<<4|b).toString(16).toUpperCase().padStart(3,'0');out.push({code,description:describeDTC(code)})}return out}
+function describeDTC(code){const common={'P0100':'Mass or volume air flow circuit malfunction','P0101':'Mass or volume air flow range/performance','P0110':'Intake air temperature circuit malfunction','P0115':'Engine coolant temperature circuit malfunction','P0120':'Throttle position sensor circuit malfunction','P0128':'Coolant thermostat below regulating temperature','P0130':'Oxygen sensor circuit malfunction, bank 1 sensor 1','P0171':'System too lean, bank 1','P0172':'System too rich, bank 1','P0300':'Random/multiple cylinder misfire detected','P0301':'Cylinder 1 misfire detected','P0302':'Cylinder 2 misfire detected','P0303':'Cylinder 3 misfire detected','P0304':'Cylinder 4 misfire detected','P0420':'Catalyst system efficiency below threshold, bank 1','P0442':'EVAP system small leak detected','P0455':'EVAP system large leak detected','P0500':'Vehicle speed sensor malfunction','P0700':'Transmission control system request'};return common[code]||'Refer to manufacturer service information for the exact definition.'}
+function renderCodes(){const list=$('code-list');list.replaceChildren();const codes=state.dtcs[state.activeCodeType]||[];if(!codes.length){const empty=document.createElement('div');empty.className='empty-large';const icon=document.createElement('span');icon.textContent='✓';const title=document.createElement('strong');title.textContent=state.scanBusy?'Scan in progress':'No codes reported';const p=document.createElement('p');p.textContent=state.scanBusy?'Reading ECU fault memory.':'The ECU did not report codes in this category, or no scan has been completed.';empty.append(icon,title,p);list.appendChild(empty);return}codes.forEach(item=>{const row=document.createElement('div');row.className='dtc-row';const code=document.createElement('strong');code.className='dtc-code';code.textContent=item.code;const desc=document.createElement('span');desc.className='dtc-desc';desc.textContent=item.description;const type=document.createElement('span');type.className='dtc-type';type.textContent=state.activeCodeType.toUpperCase();row.append(code,desc,type);list.appendChild(row)})}
+function renderDTCCounts(){const c=state.dtcs.confirmed.length,p=state.dtcs.pending.length,a=state.dtcs.permanent.length;$('confirmed-count').textContent=c;$('pending-count').textContent=p;$('permanent-count').textContent=a;$('tab-confirmed').textContent=c;$('tab-pending').textContent=p;$('tab-permanent').textContent=a;$('nav-dtc-count').textContent=c+p+a;$('hero-code-count').textContent=c;$('dashboard-dtc').replaceChildren();const box=document.createElement('div');box.className='empty-state';const icon=document.createElement('span');icon.className='empty-symbol';icon.textContent=c?'!':'✓';const inner=document.createElement('div');const strong=document.createElement('strong');strong.textContent=c?c+' confirmed fault code'+(c===1?'':'s'):'No confirmed codes reported';const pEl=document.createElement('p');pEl.textContent=c?'Review fault memory and investigate before clearing codes.':'Last scan did not report confirmed trouble codes.';inner.append(strong,pEl);box.append(icon,inner);$('dashboard-dtc').appendChild(box);$('health-status').textContent=c?'FAULTS DETECTED':'NO CONFIRMED FAULTS';$('health-status').className=c?'health-bad':'health-good';$('health-detail').textContent=c?'Review '+(c+p+a)+' reported code(s)':'Based on the latest diagnostic scan'}
+async function readReadiness(){const response=await command('0101',1600);const hex=cleanHex(response);const idx=hex.indexOf('4101');if(idx<0)return null;const b=hexBytes(hex.slice(idx+4));if(b.length<4)return null;const mil=!!(b[0]&0x80);const tests=[{name:'Misfire',bit:0},{name:'Fuel system',bit:1},{name:'Components',bit:2},{name:'Catalyst',bit:3},{name:'Heated catalyst',bit:4},{name:'Evaporative system',bit:5},{name:'Secondary air',bit:6},{name:'A/C refrigerant',bit:7}];const result=tests.map(t=>({name:t.name,available:!!(b[1]&(1<<t.bit)),ready:!(b[1]&(1<<t.bit))}));const oxygen=[{name:'Oxygen sensor',bit:0},{name:'Oxygen sensor heater',bit:1},{name:'EGR system',bit:2}];oxygen.forEach(t=>result.push({name:t.name,available:!!(b[2]&(1<<t.bit)),ready:!(b[2]&(1<<t.bit))}));state.readiness={mil,result};return state.readiness}
+function renderReadiness(){const list=$('readiness-list');list.replaceChildren();if(!state.readiness){list.textContent='Readiness information is not available.';$('readiness-count').textContent='—';return}const r=state.readiness.result.filter(x=>x.available);const ready=r.filter(x=>x.ready).length;$('readiness-count').textContent=ready+'/'+r.length; r.forEach(item=>{const el=document.createElement('div');el.className='monitor';const name=document.createElement('span');name.textContent=item.name;const status=document.createElement('b');status.className=item.ready?'':'not-ready';status.textContent=item.ready?'READY':'NOT READY';el.append(name,status);list.appendChild(el)});if(!r.length)list.textContent='No supported readiness monitors reported.'}
+async function runScan(){if(!state.connected||state.scanBusy)return;state.scanBusy=true;$('scan-btn').disabled=true;$('scan-btn').textContent='SCANNING…';try{for(const [key,mode] of [['confirmed','03'],['pending','07'],['permanent','0A']]){const response=await command(mode,2200);state.dtcs[key]=decodeDTCs(response,key);renderCodes();renderDTCCounts()}state.readiness=await readReadiness();renderReadiness();if(state.session){state.session.codes=state.dtcs.confirmed.map(x=>x.code);state.session.faultCount=state.dtcs.confirmed.length}saveSession();toast('Diagnostic scan complete');}catch(error){log('Scan failed: '+error.message,'err');toast('Scan incomplete — check adapter log')}finally{state.scanBusy=false;$('scan-btn').disabled=false;$('scan-btn').innerHTML='<span>⌕</span> RUN FULL SCAN'}}
+async function identifyVehicle(){if(!state.connected)return;try{const vinResponse=await command('0902',2500);const vinHex=cleanHex(vinResponse);let vin='';const idx=vinHex.indexOf('4902');if(idx>=0){const bytes=hexBytes(vinHex.slice(idx+4));vin=bytes.map(x=>String.fromCharCode(x)).join('').replace(/[^A-Z0-9]/g,'').slice(-17)}if(vin.length===17){state.vin=vin;$('vehicle-vin').textContent=vin;$('vehicle-vin-short').textContent=vin;$('hero-vehicle').textContent='VIN '+vin}else{$('vehicle-vin').textContent='Not reported by ECU';log('VIN unavailable or response incomplete')}const cal=await command('0904',1800);const calHex=cleanHex(cal);const ci=calHex.indexOf('4904');if(ci>=0){state.calibration=calHex.slice(ci+4);$('vehicle-calibration').textContent=state.calibration||'Not reported'}else $('vehicle-calibration').textContent='Not reported by ECU';const ecu=await command('090A',1800);const ei=cleanHex(ecu).indexOf('490A');if(ei>=0){state.ecu=cleanHex(ecu).slice(ei+4);$('vehicle-ecu').textContent=state.ecu||'Not reported'}else $('vehicle-ecu').textContent='Not reported by ECU';$('vehicle-protocol').textContent='ISO 15765-4 / ELM auto (ATSP0)';$('hero-subtitle').textContent='ECU identification data retrieved where supported';$('vehicle-name-large').textContent='Vehicle identification retrieved';toast('Vehicle identification attempt complete')}catch(error){log('Vehicle identification: '+error.message,'err');toast('Vehicle identification unavailable')}}
+function loadHistory(){try{const raw=localStorage.getItem(STORAGE_KEY);state.history=raw?JSON.parse(raw):[]}catch{state.history=[]}}
+function persistHistory(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state.history.slice(-100)))}catch(error){log('Could not save local history: '+error.message,'err')}}
+function startSession(){if(state.session)return;state.session={id:String(Date.now()),start:Date.now(),last:Date.now(),samples:0,latest:{...state.values},codes:state.dtcs.confirmed.map(x=>x.code),faultCount:state.dtcs.confirmed.length,vehicle:state.vin||state.deviceName||'Unknown vehicle'};saveSession()}
+function saveSession(){if(!state.session)return;const existing=state.history.findIndex(x=>x.id===state.session.id);const item={...state.session,end:state.session.last||Date.now()};if(existing>=0)state.history[existing]=item;else state.history.unshift(item);state.history=state.history.slice(0,100);persistHistory();renderHistory()}
+function finishSession(){if(!state.session)return;state.session.last=Date.now();saveSession();state.session=null}
+function renderHistory(){const list=$('history-list');list.replaceChildren();$('history-total').textContent=state.history.length;$('history-faults').textContent=state.history.reduce((n,x)=>n+(x.faultCount||0),0);$('history-last').textContent=state.history.length?new Date(state.history[0].start).toLocaleDateString():'—';$('dashboard-history').replaceChildren();if(!state.history.length){const empty=document.createElement('div');empty.className='empty-state';empty.textContent='No recorded sessions yet.';$('dashboard-history').appendChild(empty);const blank=document.createElement('div');blank.className='empty-large';blank.innerHTML='<span>◷</span><strong>Your history starts here</strong><p>Connect your vehicle and record a diagnostic session.</p>';list.appendChild(blank);return}const recent=document.createElement('div');recent.className='empty-state';const ico=document.createElement('span');ico.className='empty-symbol';ico.textContent='◷';const info=document.createElement('div');const strong=document.createElement('strong');strong.textContent=state.history.length+' saved session'+(state.history.length===1?'':'s');const p=document.createElement('p');p.textContent='Last recorded '+new Date(state.history[0].start).toLocaleString();info.append(strong,p);recent.append(ico,info);$('dashboard-history').appendChild(recent);state.history.forEach(item=>{const row=document.createElement('div');row.className='history-row';const d1=document.createElement('div');const title=document.createElement('strong');title.textContent=item.vehicle||'Unknown vehicle';const date=document.createElement('small');date.textContent=new Date(item.start).toLocaleString();d1.append(title,date);const d2=document.createElement('div');const dur=document.createElement('strong');dur.textContent=Math.max(1,Math.round(((item.end||item.last||item.start)-item.start)/60000))+' min';const durNote=document.createElement('small');durNote.textContent=(item.samples||0)+' telemetry samples';d2.append(dur,durNote);const d3=document.createElement('div');d3.className='history-fault';d3.textContent=(item.faultCount||0)+' fault(s)';const btn=document.createElement('button');btn.textContent='DETAILS';btn.addEventListener('click',()=>showSession(item));row.append(d1,d2,d3,btn);list.appendChild(row)})}
+function showSession(item){const details=['Vehicle: '+(item.vehicle||'Unknown'),'Date: '+new Date(item.start).toLocaleString(),'Samples: '+(item.samples||0),'Faults: '+((item.codes||[]).join(', ')||'None recorded'),'Latest values: '+JSON.stringify(item.latest||{})].join('\n');toast(details.slice(0,180))}
+function exportHistory(){const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),sessions:state.history},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='obd2-dash-history.json';a.click();URL.revokeObjectURL(url)}
+function navigate(view){document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));const target=$('view-'+view);if(target)target.classList.add('active');document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active',el.dataset.view===view));const titles={dashboard:'OVERVIEW',diagnostics:'DIAGNOSTICS',live:'LIVE DATA',history:'SESSION HISTORY',vehicle:'VEHICLE PROFILE'};$('page-title').textContent=titles[view]||'OVERVIEW';if(view==='history')renderHistory();if(view==='live')renderPIDCards();window.scrollTo({top:0,behavior:'smooth'})}
+async function connect(){if(state.connected){stopStream();finishSession();try{await BleClient.disconnect(state.deviceId)}catch{}setConnected(false);state.deviceId=null;state.uuid=null;toast('Adapter disconnected');return}try{await BleClient.initialize();const device=await BleClient.requestDevice({services:[],optionalServices:UART_UUIDS.map(x=>x.service)});state.deviceId=device.deviceId;state.deviceName=device.name||'Bluetooth OBD-II adapter';log('Selected adapter: '+state.deviceName);await BleClient.connect(state.deviceId,()=>{log('Adapter disconnected unexpectedly','err');stopStream();finishSession();setConnected(false);state.uuid=null});let found=null;for(const uuids of UART_UUIDS){try{await BleClient.startNotifications(state.deviceId,uuids.service,uuids.rx,onNotify);found=uuids;break}catch(error){log('UART service '+uuids.service+' unavailable')}}if(!found)throw new Error('No supported BLE UART service found. Confirm the adapter uses Bluetooth LE and check its service UUIDs.');state.uuid=found;setConnected(true,state.deviceName);await initAdapter();await discoverPIDs();await identifyVehicle();toast('Connected to '+state.deviceName);startSession()}catch(error){log('Connection failed: '+error.message,'err');toast(error.message||'Unable to connect');if(state.connected){try{await BleClient.disconnect(state.deviceId)}catch{}setConnected(false)}}}
+$('connect-btn').addEventListener('click',connect);$('side-connect').addEventListener('click',connect);$('scan-btn').addEventListener('click',runScan);$('refresh-dtc').addEventListener('click',runScan);$('clear-codes').addEventListener('click',async()=>{if(!state.connected)return;if(!confirm('Clear ECU diagnostic trouble codes? This may erase freeze-frame data and reset emissions readiness. It will not repair the underlying fault.'))return;try{const response=await command('04',2200);log('Clear command response: '+response);state.dtcs={confirmed:[],pending:[],permanent:[]};renderDTCCounts();renderCodes();toast('Clear command sent. Re-scan to verify.')}catch(error){toast('Could not clear codes: '+error.message)}});$('live-toggle').addEventListener('click',()=>state.stream?stopStream():startStream());$('identify-btn').addEventListener('click',identifyVehicle);$('units-toggle').addEventListener('click',()=>{state.unit=state.unit==='metric'?'imperial':'metric';$('units-toggle').textContent='UNITS: '+state.unit.toUpperCase();renderPIDCards();Object.keys(state.values).forEach(pid=>{const el=$('pid-'+pid);if(el)el.textContent=formatValue(pid,state.values[pid])});if(state.values['0D']!==undefined)$('speed-value').textContent=formatValue('0D',state.values['0D']);if(state.values['05']!==undefined)$('temp-value').textContent=formatValue('05',state.values['05'])});$('export-history').addEventListener('click',exportHistory);$('clear-history').addEventListener('click',()=>{if(!confirm('Delete all locally saved OBD2 Dash sessions?'))return;state.history=[];persistHistory();renderHistory();toast('Local history cleared')});$('log-toggle').addEventListener('click',()=>{$('log-drawer').classList.add('open');$('log-drawer').setAttribute('aria-hidden','false')});$('log-close').addEventListener('click',()=>{$('log-drawer').classList.remove('open');$('log-drawer').setAttribute('aria-hidden','true')});$('log-clear').addEventListener('click',()=>{$('log').replaceChildren();state.logCount=0});document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.view)));document.querySelectorAll('[data-goto]').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.goto)));document.querySelectorAll('.code-tab').forEach(el=>el.addEventListener('click',()=>{state.activeCodeType=el.dataset.codeType;document.querySelectorAll('.code-tab').forEach(tab=>tab.classList.toggle('active',tab===el));renderCodes()}));window.addEventListener('beforeunload',()=>{stopStream();finishSession()});
+loadHistory();renderHistory();renderCodes();setConnected(false);log('OBD2 Dash initialized. Waiting for a Bluetooth LE adapter.');
