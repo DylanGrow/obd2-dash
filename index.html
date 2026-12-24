@@ -1,40 +1,135 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OBD2 Dash</title>
-<link rel="stylesheet" href="/src/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090a0d">
+  <meta name="description" content="OBD2 Dash — professional vehicle diagnostics, live telemetry and health monitoring.">
+  <title>OBD2 Dash — Performance Diagnostics</title>
+  <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<header>
-  <h1>OBD2 Dash</h1>
-  <span id="status">Not connected</span>
-</header>
-<main>
-  <div class="row">
-    <button id="connectBtn" class="primary">Connect to adapter</button>
-    <button id="pollBtn" disabled>Start live data</button>
-    <button id="dtcBtn" disabled>Read trouble codes</button>
-    <button id="clearBtn" disabled>Clear codes</button>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#dashboard" aria-label="OBD2 Dash home">
+        <span class="brand-mark"><span></span></span>
+        <span class="brand-copy"><strong>OBD<span>2</span> DASH</strong><small>PERFORMANCE DIAGNOSTICS</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span>Overview</button>
+        <button class="nav-item" data-view="diagnostics"><span class="nav-icon">⌁</span>Diagnostics <span class="nav-count" id="nav-dtc-count">—</span></button>
+        <button class="nav-item" data-view="live"><span class="nav-icon">⌁</span>Live data</button>
+        <button class="nav-item" data-view="history"><span class="nav-icon">◷</span>Session history</button>
+        <button class="nav-item" data-view="vehicle"><span class="nav-icon">▱</span>Vehicle profile</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="adapter-card">
+          <div class="adapter-top"><span class="pulse-dot" id="side-dot"></span><span id="side-connection">ADAPTER OFFLINE</span></div>
+          <strong id="side-adapter-name">No adapter connected</strong>
+          <small>Bluetooth LE · ELM327</small>
+          <button class="side-connect" id="side-connect">Connect adapter <span>↗</span></button>
+        </div>
+        <div class="side-foot"><span class="mini-mark">OD</span><span>OBD2 DASH <b>v1.0</b></span><span class="local-tag">LOCAL</span></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark"><span></span></span><strong>OBD<span>2</span> DASH</strong></div>
+        <div class="breadcrumb"><span>GARAGE</span><i>/</i><strong id="page-title">OVERVIEW</strong></div>
+        <div class="top-actions">
+          <div class="connection-pill" id="connection-pill"><span class="pulse-dot"></span><span id="connection-label">NOT CONNECTED</span></div>
+          <button class="icon-button" id="log-toggle" title="Connection log" aria-label="Connection log">≡</button>
+          <button class="top-connect" id="connect-btn">Connect adapter <span>↗</span></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="view active" id="view-dashboard">
+          <div class="page-heading">
+            <div><div class="eyebrow"><span class="red-line"></span> VEHICLE INTELLIGENCE</div><h1>Command <em>center.</em></h1><p>Real-time insight into the systems that move you.</p></div>
+            <div class="heading-meta"><span class="live-indicator" id="live-indicator"></span><span id="last-updated">AWAITING VEHICLE DATA</span></div>
+          </div>
+          <div class="hero-strip">
+            <div class="vehicle-identity"><div class="vehicle-glyph">▰</div><div><span class="micro-label">ACTIVE VEHICLE</span><strong id="hero-vehicle">Vehicle not identified</strong><small id="hero-subtitle">Connect an OBD-II adapter to begin</small></div></div>
+            <div class="hero-divider"></div>
+            <div class="health-block"><span class="micro-label">SYSTEM STATUS</span><strong id="health-status" class="health-unknown">AWAITING SCAN</strong><small id="health-detail">No diagnostic data available</small></div>
+            <div class="hero-divider"></div>
+            <div class="hero-stat"><span class="micro-label">TROUBLE CODES</span><strong id="hero-code-count">—</strong><small>Stored / confirmed</small></div>
+            <div class="hero-stat"><span class="micro-label">SUPPORTED PIDS</span><strong id="hero-pid-count">—</strong><small>Detected by ECU</small></div>
+          </div>
+
+          <div class="section-head"><div><span class="section-kicker">01 / TELEMETRY</span><h2>Live cockpit</h2></div><button class="text-button" data-goto="live">VIEW ALL DATA <span>↗</span></button></div>
+          <div class="cockpit-grid">
+            <article class="gauge-card gauge-primary">
+              <div class="card-top"><span>ENGINE SPEED</span><span class="unit-tag">RPM</span></div>
+              <div class="gauge-wrap"><svg class="gauge-svg" viewBox="0 0 220 142" role="img" aria-label="Engine RPM gauge"><path class="gauge-track" d="M 22 122 A 88 88 0 0 1 198 122"/><path class="gauge-progress" id="rpm-arc" d="M 22 122 A 88 88 0 0 1 198 122" pathLength="100" stroke-dasharray="0 100"/><path class="gauge-tick" d="M 34 84 L 42 88 M 57 48 L 64 56 M 110 34 L 110 45 M 163 48 L 156 56 M 186 84 L 178 88"/></svg><div class="gauge-value"><strong id="rpm-value">—</strong><span>RPM</span></div></div>
+              <div class="gauge-foot"><span>0</span><span class="gauge-range">REDLINE 7,000</span><span>7K</span></div>
+            </article>
+            <article class="gauge-card">
+              <div class="card-top"><span>ROAD SPEED</span><span class="unit-tag">KM/H</span></div>
+              <div class="metric-value"><strong id="speed-value">—</strong><span>km/h</span></div><div class="metric-sub"><span class="metric-dot"></span> Vehicle speed</div>
+              <div class="metric-track"><span id="speed-bar"></span></div><div class="metric-foot"><span>0 km/h</span><span>255 km/h</span></div>
+            </article>
+            <article class="gauge-card">
+              <div class="card-top"><span>COOLANT TEMP</span><span class="unit-tag">°C</span></div>
+              <div class="metric-value"><strong id="temp-value">—</strong><span>°C</span></div><div class="metric-sub"><span class="metric-dot"></span> Engine temperature</div>
+              <div class="temp-scale"><span>COLD</span><span>NORMAL</span><span>HOT</span><div class="temp-track"><i id="temp-marker"></i></div></div>
+            </article>
+          </div>
+
+          <div class="section-head compact"><div><span class="section-kicker">02 / VEHICLE SYSTEMS</span><h2>Health snapshot</h2></div><button class="text-button" data-goto="diagnostics">OPEN DIAGNOSTICS <span>↗</span></button></div>
+          <div class="health-grid">
+            <article class="health-card"><div class="health-icon">⌁</div><div><span>ENGINE LOAD</span><strong id="load-value">— <small>%</small></strong><small id="load-note">Awaiting data</small></div><div class="tiny-bar"><i id="load-bar"></i></div></article>
+            <article class="health-card"><div class="health-icon">◉</div><div><span>THROTTLE POSITION</span><strong id="throttle-value">— <small>%</small></strong><small id="throttle-note">Awaiting data</small></div><div class="tiny-bar"><i id="throttle-bar"></i></div></article>
+            <article class="health-card"><div class="health-icon">ϟ</div><div><span>CONTROL MODULE VOLTAGE</span><strong id="voltage-value">— <small>V</small></strong><small id="voltage-note">Awaiting data</small></div><div class="health-status" id="voltage-status">NO DATA</div></article>
+            <article class="health-card"><div class="health-icon">◌</div><div><span>INTAKE AIR TEMP</span><strong id="intake-value">— <small>°C</small></strong><small id="intake-note">Awaiting data</small></div><div class="health-status" id="intake-status">NO DATA</div></article>
+          </div>
+
+          <div class="bottom-grid">
+            <article class="panel-card"><div class="panel-heading"><div><span class="section-kicker">03 / ALERTS</span><h3>Diagnostic overview</h3></div><span class="panel-mark">DTC</span></div><div id="dashboard-dtc" class="empty-state"><span class="empty-symbol">✓</span><div><strong>No scan performed</strong><p>Connect your adapter and run a diagnostic scan.</p></div></div><button class="panel-link" data-goto="diagnostics">GO TO DIAGNOSTICS <span>→</span></button></article>
+            <article class="panel-card"><div class="panel-heading"><div><span class="section-kicker">04 / ACTIVITY</span><h3>Recent sessions</h3></div><span class="panel-mark">LOG</span></div><div id="dashboard-history" class="empty-state"><span class="empty-symbol">◷</span><div><strong>No sessions recorded</strong><p>Your saved vehicle sessions will appear here.</p></div></div><button class="panel-link" data-goto="history">VIEW SESSION HISTORY <span>→</span></button></article>
+          </div>
+        </section>
+
+        <section class="view" id="view-diagnostics">
+          <div class="page-heading"><div><div class="eyebrow"><span class="red-line"></span> ECU HEALTH & FAULT ANALYSIS</div><h1>Diagnostics<em>.</em></h1><p>Read fault memory, inspect readiness and understand ECU status.</p></div><button class="action-button" id="scan-btn" disabled><span>⌕</span> RUN FULL SCAN</button></div>
+          <div class="diagnostic-summary">
+            <div><span class="micro-label">CONFIRMED CODES</span><strong id="confirmed-count">—</strong><small>Mode 03 · Stored</small></div>
+            <div><span class="micro-label">PENDING CODES</span><strong id="pending-count">—</strong><small>Mode 07 · Pending</small></div>
+            <div><span class="micro-label">PERMANENT CODES</span><strong id="permanent-count">—</strong><small>Mode 0A · Permanent</small></div>
+            <div><span class="micro-label">READINESS</span><strong id="readiness-count">—</strong><small>Monitor status</small></div>
+          </div>
+          <article class="panel-card diagnostic-panel"><div class="panel-heading"><div><span class="section-kicker">FAULT MEMORY</span><h3>Trouble codes</h3></div><div class="inline-actions"><button class="subtle-button" id="refresh-dtc" disabled>REFRESH</button><button class="danger-button" id="clear-codes" disabled>CLEAR ECU CODES</button></div></div><div class="code-tabs"><button class="code-tab active" data-code-type="confirmed">CONFIRMED <span id="tab-confirmed">—</span></button><button class="code-tab" data-code-type="pending">PENDING <span id="tab-pending">—</span></button><button class="code-tab" data-code-type="permanent">PERMANENT <span id="tab-permanent">—</span></button></div><div id="code-list" class="code-list"><div class="empty-large"><span>⌁</span><strong>Diagnostics unavailable</strong><p>Connect to a compatible OBD-II adapter to read ECU fault memory.</p></div></div></article>
+          <article class="panel-card readiness-panel"><div class="panel-heading"><div><span class="section-kicker">EMISSIONS SYSTEM</span><h3>Readiness monitors</h3></div><span class="panel-mark">MODE 01</span></div><div id="readiness-list" class="readiness-grid"><div class="empty-state">Connect and run a scan to inspect monitor readiness.</div></div></article>
+          <div class="notice"><span>!</span><p><strong>Important:</strong> Clearing diagnostic trouble codes may erase freeze-frame data and reset emissions readiness monitors. It does not repair the underlying fault. Only clear codes after recording and addressing the cause.</p></div>
+        </section>
+
+        <section class="view" id="view-live">
+          <div class="page-heading"><div><div class="eyebrow"><span class="red-line"></span> REAL-TIME ECU STREAM</div><h1>Live data<em>.</em></h1><p>Supported standard OBD-II parameters reported by your vehicle.</p></div><div class="live-controls"><button class="subtle-button" id="units-toggle">UNITS: METRIC</button><button class="action-button" id="live-toggle" disabled>START STREAM</button></div></div>
+          <div class="stream-banner"><div><span class="live-indicator" id="stream-indicator"></span><strong id="stream-state">STREAM STOPPED</strong><small id="stream-meta">Connect an adapter to discover supported PIDs</small></div><div class="stream-rate"><strong id="stream-count">0</strong><span>PARAMETERS READ</span></div></div>
+          <div id="pid-grid" class="pid-grid"><div class="empty-large"><span>⌁</span><strong>No live parameters yet</strong><p>Connect your adapter and start the stream. Only ECU-supported values will be displayed.</p></div></div>
+        </section>
+
+        <section class="view" id="view-history">
+          <div class="page-heading"><div><div class="eyebrow"><span class="red-line"></span> YOUR VEHICLE RECORD</div><h1>Session history<em>.</em></h1><p>Locally stored diagnostic sessions and telemetry snapshots.</p></div><button class="subtle-button" id="export-history">EXPORT DATA ↓</button></div>
+          <div class="history-stats"><div><span>TOTAL SESSIONS</span><strong id="history-total">0</strong></div><div><span>RECORDED FAULTS</span><strong id="history-faults">0</strong></div><div><span>LAST SESSION</span><strong id="history-last">—</strong></div></div>
+          <div class="panel-card"><div class="panel-heading"><div><span class="section-kicker">LOCAL ARCHIVE</span><h3>Recorded sessions</h3></div><button class="danger-text" id="clear-history">CLEAR HISTORY</button></div><div id="history-list"><div class="empty-large"><span>◷</span><strong>Your history starts here</strong><p>Connect your vehicle and record a diagnostic session.</p></div></div></div>
+          <p class="privacy-note">Your session history is stored locally in this browser or app on this device. It is not uploaded to a server.</p>
+        </section>
+
+        <section class="view" id="view-vehicle">
+          <div class="page-heading"><div><div class="eyebrow"><span class="red-line"></span> GARAGE PROFILE</div><h1>Vehicle profile<em>.</em></h1><p>Identification details read from the vehicle ECU when available.</p></div><button class="action-button" id="identify-btn" disabled>IDENTIFY VEHICLE</button></div>
+          <div class="vehicle-card"><div class="vehicle-card-art"><div class="car-outline">▰</div><span>VEHICLE IDENTITY</span><strong id="vehicle-name-large">Unknown vehicle</strong><small id="vehicle-vin-short">VIN NOT READ</small></div><div class="vehicle-details"><div><span>VEHICLE IDENTIFICATION NUMBER</span><strong id="vehicle-vin">Not available</strong></div><div><span>CALIBRATION ID</span><strong id="vehicle-calibration">Not available</strong></div><div><span>ECU NAME</span><strong id="vehicle-ecu">Not available</strong></div><div><span>PROTOCOL</span><strong id="vehicle-protocol">Not identified</strong></div></div></div>
+          <div class="notice"><span>i</span><p>Vehicle make, model and year are not guaranteed to be available through standard OBD-II. VIN and calibration information depend on ECU support. No vehicle identity is guessed.</p></div>
+        </section>
+      </div>
+      <footer class="app-footer"><span>OBD2 DASH <b>PERFORMANCE DIAGNOSTICS</b></span><span>ENGINEERED FOR THE DRIVE <i>◆</i></span></footer>
+    </main>
   </div>
-
-  <div class="gauges">
-    <div class="gauge"><div class="val" id="rpm">–</div><div class="unit">RPM</div><div class="label">Engine speed</div></div>
-    <div class="gauge"><div class="val" id="speed">–</div><div class="unit">km/h</div><div class="label">Vehicle speed</div></div>
-    <div class="gauge"><div class="val" id="temp">–</div><div class="unit">°C</div><div class="label">Coolant temp</div></div>
-  </div>
-
-  <section>
-    <h2>Trouble codes</h2>
-    <div id="dtc-list" class="hint">Connect and tap "Read trouble codes."</div>
-  </section>
-
-  <section>
-    <h2>Connection log</h2>
-    <div id="log"></div>
-  </section>
-</main>
-<script type="module" src="/src/main.js"></script>
+  <div class="log-drawer" id="log-drawer" aria-hidden="true"><div class="drawer-head"><div><span class="section-kicker">ADAPTER DEBUG</span><h3>Connection log</h3></div><button class="icon-button" id="log-close" aria-label="Close log">×</button></div><div id="log" role="log" aria-live="polite"></div><button class="subtle-button" id="log-clear">CLEAR LOG</button></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
