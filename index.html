@@ -4,7 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090a0d">
-  <meta name="description" content="OBD2 Dash — professional vehicle diagnostics, live telemetry and health monitoring.">
+  <meta name="description" content="OBD2 Dash — local-first OBD-II diagnostics, live vehicle telemetry and fault analysis.">
+  <meta name="application-name" content="OBD2 Dash">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <title>OBD2 Dash — Performance Diagnostics</title>
   <link rel="stylesheet" href="./src/style.css">
 </head>
@@ -130,6 +135,7 @@
   </div>
   <div class="log-drawer" id="log-drawer" aria-hidden="true"><div class="drawer-head"><div><span class="section-kicker">ADAPTER DEBUG</span><h3>Connection log</h3></div><button class="icon-button" id="log-close" aria-label="Close log">×</button></div><div id="log" role="log" aria-live="polite"></div><button class="subtle-button" id="log-clear">CLEAR LOG</button></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./src/platform.ts"></script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
