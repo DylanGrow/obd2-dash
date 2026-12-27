@@ -20,6 +20,8 @@
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <noscript><p class="noscript">JavaScript is required to connect to an OBD-II adapter and run diagnostics. Your locally stored history is unavailable without JavaScript.</p></noscript>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Main navigation">
       <a class="brand" href="#dashboard" aria-label="OBD2 Dash home">
@@ -45,7 +47,7 @@
       </div>
     </aside>
 
-    <main class="main-area">
+    <main class="main-area" id="main-content" tabindex="-1">
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark"><span></span></span><strong>OBD<span>2</span> DASH</strong></div>
         <div class="breadcrumb"><span>GARAGE</span><i>/</i><strong id="page-title">OVERVIEW</strong></div>
