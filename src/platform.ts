@@ -68,7 +68,7 @@ function mountCompatibilityNotice(): void {
 function registerOfflineShell(): void {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
   const workerUrl = new URL("../sw.js", import.meta.url);
-  void navigator.serviceWorker.register(workerUrl, { scope: "../" }).catch(() => {});
+  void navigator.serviceWorker.register(workerUrl, { scope: "./" }).catch(() => {});
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => { mountCompatibilityNotice(); registerOfflineShell(); }, { once: true });
