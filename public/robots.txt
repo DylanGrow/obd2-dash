@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dylangrow.github.io/obd2-dash/sitemap.xml
